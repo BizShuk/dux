@@ -62,55 +62,46 @@ dux analyze --top 20
 ### 3. 清理確認精靈 (Cleanup Wizard Protocol)
 
 > [!IMPORTANT]
-> **精靈互動提問原則**：
+> **精靈提問原則: 一個類別一題, 每個資料夾一個選項**
 >
-> 1. **1 question for ok to delete**：所有判定為零風險、可自動或隨時安全重建的項目，**統一整合在單一問題中批次確認**。
-> 2. **each question for something need to confirm**：對於具備使用權衡 (Trade-off) 或刪除後需重抓/重置的項目，**每一項必須獨立出一個專屬問題**單獨向使用者確認。
-> 3. **protected assets**：受保護核心資產（含 `~/.venv`、`~/.local/share/uv`、`~/.cache/huggingface`）嚴禁列入任何刪除選項。
+> 1. **one category, one question**: 先把候選與人工判斷項目依`類別`分組, 每個類別只出`一題`.
+> 2. **each folder as an option**: 題目內`每個實際資料夾`就是一個選項 (`multiSelect: true`), label 寫資料夾名稱, description 寫完整路徑, 容量與 mtime. 使用者勾選的資料夾才刪, 沒勾的保留.
+> 3. **權衡寫在題目**: 該類別刪除後的影響 (重新下載, 重建, 重置) 寫在 question 文字裡, 選項只描述資料夾本身.
+> 4. **protected assets**: 受保護核心資產 (含 `~/.venv`, `~/.local/share/uv`, `~/.cache/huggingface`) 嚴禁出現在任何選項.
 
-#### 提問 1：安全項目批次確認 (1 Question for OK to Delete)
+#### 類別劃分 (Categories)
 
-將所有屬於 `whole` 等級的項目（例如：舊版 iOS DeviceSupport 符號、Go 編譯/工具快取 `go-build` / `gopls` / `goimports` / `golangci-lint`、Chrome 簽章暫存副本 `/var/folders/**/X/*.code_sign_clone`、Chrome 網頁暫存、`~/.cache/uv` / `pnpm` / `brew` / `pip` / `npm` / `bun` 套件快取、專案 `tmp/`、應用程式日誌 `Library/Logs`）彙總為**一道多選題**：
+| 類別 | 範例資料夾 | 題目要說明的權衡 |
+| --- | --- | --- |
+| 開發套件快取 | `~/.cache/uv`, `pnpm`, `pip`, `npm`, `bun`, `Homebrew` | 下次安裝時重新下載 |
+| Go 快取 | `go-build`, `gopls`, `golangci-lint`, `~/.local/go/pkg/mod` | 下次 build 重新編譯 / 拉依賴 |
+| Xcode / iOS | `iOS DeviceSupport/<版本>`, Simulator Runtime, dyld cache, `Archives` | 模擬器需從 Xcode Settings -> Platforms 重下 |
+| 瀏覽器 | Chrome `Cache`, `OptGuideOnDeviceModel`, `*.code_sign_clone` | 模型在背景重新下載 |
+| 應用沙盒與模型 | `claudevm.bundle`, `Application Support/*/venv-*`, `~/.cache/openwhispr` | 下次開啟需重下或重置 |
+| 專案產物 | 各閒置專案的 `node_modules`, 專案 `.venv`, 專案 `tmp/` | `pnpm install` / `uv sync` 還原 |
+| 日誌與系統下載 | `~/Library/Logs`, `com.apple.wallpaper/aerials`, `/Library/Updates/<id>` | 無功能影響; `/Library` 需 sudo |
+| 大型 `.git` 瘦身 | `<repo>/.git` | 動作是 `git reflog expire --expire=now --all && git gc --prune=now`, `嚴禁 rm -rf .git` |
+| 閒置 Application | `Docker.app`, iWork | 需要時重新安裝 |
 
-- **呈現方式**：列出項目名稱、路徑與預估容量，並顯示「全選刪除」與個別勾選項。
-- **保留偏好防護**：若 `~/Library/Caches` 或 `~/.cache` 內含使用者慣常保留之應用快取（如 `Homebrew`、`Google`、`Claude`、`Antigravity`、`ms-playwright`），或含受保護資產（`~/.cache/huggingface`），**嚴禁打包成整個父目錄刪除**，必須拆列安全子項或預設不勾選常用應用快取。
-- **範例**：
-    > 「以下為可安全釋放的快取與暫存檔（預估釋放 ~12.8 GiB），刪除不影響日常開發與系統運作：
-    > [x] iOS DeviceSupport 舊符號 (5.7 GiB)
-    > [x] Go 編譯與工具快取 go-build/gopls (1.1 GiB)
-    > [x] Chrome 簽章暫存副本 \*.code_sign_clone (確認無背景更新)
-    > [x] 開發套件快取 uv/pip/pnpm/npm/bun (~2.2 GiB)
-    > [x] 專案 tmp 暫存檔 (866 MiB)
-    > [x] 舊版 Xcode 打包檔與應用日誌 (~480 MiB)
-    > 是否確認清理已勾選項目？」
+`whole` 等級項目可預設建議全選; `review` 等級項目不預設建議, 題目說明要完整.
 
-#### 後續提問：條件式項目個別確認 (Each Question for Something Need to Confirm)
+#### 出題規則 (AskUserQuestion Mapping)
 
-對於屬於 `review` 等級的大型項目，**「每一項獨立詢問一題」**，詳細告知影響與權衡：
+- 每題 `multiSelect: true`, `header` 用類別名 (12 字內), 每個選項 = 一個資料夾.
+- `AskUserQuestion` 一題最多 `4` 個選項, 一次最多 `4` 題: 類別超過 4 個資料夾時, 依容量排序拆成 `<類別> (1/2)`, `<類別> (2/2)`; 類別超過 4 個就分批呼叫.
+- `collapse` 合併列先 `dux analyze --members` 展開, 以實際成員資料夾當選項, 不以錨點目錄當選項.
+- `~/.cache`, `~/Library/Caches` 這類父目錄`不可當選項`, 一律展開成子資料夾, 並略過使用者慣常保留的 (`Google`, `Claude`, `Antigravity`, `ms-playwright`) 與 `keep` 子項.
+- 範例 (類別 `開發套件快取`):
 
-- **Claude Desktop VM 沙盒** (例：11.0 GiB)：
-    > 「是否清理 Claude Desktop VM 沙盒鏡像 (`claudevm.bundle`，約 11.0 GiB)？
-    > 說明：此為 Claude 桌面端本地執行沙盒。刪除後會重置沙盒，下次若在桌面端使用本地程式碼執行時會自動重新下載。」
-- **Google Chrome 本地 AI 模型** (例：4.0 GiB)：
-    > 「是否清理 Google Chrome 本地 Gemini Nano 模型 (`OptGuideOnDeviceModel`，約 4.0 GiB)？
-    > 說明：若未在瀏覽器中使用 Prompt API (`window.ai`)，可安全刪除；若日後需要該功能，Chrome 會在背景重新下載。」
-- **第三方應用自帶虛擬環境或本地模型快取** (例：`~/Library/Application Support/*/venv-*`、`~/.cache/openwhispr`)：
-    > 「是否清理 `<App>` 內建虛擬環境或下載模型（約 X GiB）？
-    > 說明：刪除後可立即釋放空間，但下次開啟該應用時需重新下載模型或重建 Python 環境。」
-- **大型 `.git` 歷史瘦身（非刪除）** (例：`~/.hermes/hermes-agent/.git` 2.4 GiB)：
-    > 「是否對 `<repo>/.git` 執行 `git reflog expire --expire=now --all && git gc --prune=now`（或 shallow fetch）瘦身？
-    > 說明：保留目前工作樹與遠端追蹤，僅壓縮與清理孤兒 git object；**嚴禁直接 `rm -rf .git`**。」
-- **Xcode Simulator Runtime 與 dyld cache** (例：16~19 GiB)：
-    > 「是否清理 Xcode iOS 模擬器 Runtime 與 dyld 共用快取 (約 19.0 GiB)？
-    > 說明：若主要使用實體 iPhone 進行真機測試，刪除可釋放巨量空間；日後若需模擬器，需從 Xcode Settings -> Platforms 重新下載。」
-- **Go Module 下載依賴原始碼** (例：1.9 GiB)：
-    > 「是否清理 Go Module 依賴原始碼快取 (`~/.local/go/pkg/mod`，約 1.9 GiB)？
-    > 說明：日後執行 `go build` 或 `go test` 時會自動連網重新拉取依賴。」
-- **4K 動態桌布 / 航拍影片** (例：910 MiB)：
-    > 「是否刪除系統自動下載之 4K 航拍螢幕保護程式影片 (`com.apple.wallpaper/aerials`，約 910 MiB)？」
-- **閒置專案的 `node_modules` 或專案級 `.venv`** (例：各幾百 MB 至 1GB+)：
-    > 「是否清理特定閒置專案之 `node_modules` / 專案內 `.venv`？需要時執行 `pnpm install` / `uv sync` 即可還原（`~/.venv` 不在此列，絕對保留）。」
-- **閒置或無用 Application** (例：Docker.app 2.1 GiB、iWork 1.9 GiB 等)。
+    ```text
+    question: 開發套件快取 (共 ~2.2 GiB), 刪除後下次安裝會重新下載. 要刪哪些?
+    header:   套件快取
+    options:
+      - uv      | ~/.cache/uv, 1.1 GiB, 2026-11-30
+      - pnpm    | ~/Library/Caches/pnpm, 620 MiB, 2026-11-28
+      - npm     | ~/.npm/_cacache, 310 MiB, 2026-10-02
+      - pip     | ~/Library/Caches/pip, 180 MiB, 2026-09-15
+    ```
 
 #### 嚴格保護清單 (Protected Items — Never Delete)
 
@@ -160,8 +151,8 @@ dux analyze --top 20
 | 等級     | 意義                                                                                                                                    | 對 rollup 的效果                                                                                   |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `keep`   | 絕不可刪 (系統分割區, iCloud, 照片圖庫, keychain, CommandLineTools, 共用 `~/.venv`, `~/.local/share/uv`, 本地 AI 模型, app bundle 內部) | `整棵子樹剪掉`，不列候選也不列 review；含 `keep` 子樹的 `whole` 父目錄也會自動降為往下鑽找安全子項 |
-| `whole`  | 整個資料夾都是可重建產物 (快取, 暫存, 舊符號)                                                                                           | `列為候選`，並壓掉所有子項目，納入**提問 1 批次確認**                                              |
-| `review` | 大但需要人工判斷 (沙盒, 本地模型, 模擬器, 個人文件)                                                                                     | `永不列為候選`，往下鑽找可刪子項目，納入**後續個別提問確認**                                       |
+| `whole`  | 整個資料夾都是可重建產物 (快取, 暫存, 舊符號)                                                                                           | `列為候選`，並壓掉所有子項目，依類別出題, 可預設建議勾選                                              |
+| `review` | 大但需要人工判斷 (沙盒, 本地模型, 模擬器, 個人文件)                                                                                     | `永不列為候選`，往下鑽找可刪子項目，依類別出題, 不預設建議勾選                                       |
 
 未命中任何規則`預設為 review`，也就是`偏保守`：沒被明確認證安全的東西不會進候選清單。
 
@@ -176,17 +167,8 @@ dux analyze --top 20
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | 直接把 CSV 依 size 排序取前 20                                              | 前幾名全是 `$HOME` → `Library` → `Application Support` 這種父子鏈，同一份資料被列四次 | 用 `dux analyze`，只列可整個刪的節點                                                                                                    |
 | 把大資料夾當成可刪                                                          | 誤刪個人文件或本機 AI 模型權重                                                        | 只有 `whole` 等級進候選，其餘一律人工判斷                                                                                               |
-| 將安全項目拆成幾十個問題輪流問                                              | 使用者體驗極度破碎                                                                    | **1 question for ok to delete**：安全項目整合成一題批次確認                                                                             |
-| 將需確認的項目打包一次刪                                                    | 使用者在不知情下遺失 VM 沙盒或重新下載大模型                                          | **each question for something need to confirm**：條件式項目個別獨立出題確認                                                             |
-| 對合併列的錨點目錄下 `rm -rf`                                               | 刪掉整個 Python 或 Containers 目錄                                                    | 合併列先 `--members` 展開，逐個刪                                                                                                       |
-| 對 `~/.venv`、`~/.local/share/uv` 或含 `keep` 子項的 `~/.cache` 下 `rm -rf` | 誤刪共用 Python 環境、uv Python 直譯器或本地 AI 模型權重                              | `~/.venv` 與 `~/.local/share/uv` 列為 `keep` 嚴禁刪除（uv 快取只清 `~/.cache/uv`）；`~/.cache` 須展開子目錄逐一清理，避開 `huggingface` |
-| 直接 `rm -rf` 大型 `.git` 目錄                                              | 破壞 repo 版本控制與遠端追蹤                                                          | 改用 `git reflog expire` + `git gc --prune=now`（或 shallow fetch）瘦身                                                                 |
-| 把 review 段的數字加進可回收總量                                            | 高估數倍                                                                              | 總計`只加候選清單`，review 段不計入                                                                                                     |
-| 用舊的 CSV 下結論                                                           | 已經刪過的東西又出現一次                                                              | 先確認輸出第一行的 CSV 日期，必要時重掃                                                                                                 |
-| 直接把 CSV 依 size 排序取前 20                                              | 前幾名全是 `$HOME` → `Library` → `Application Support` 這種父子鏈，同一份資料被列四次 | 用 `dux analyze`，只列可整個刪的節點                                                                                                    |
-| 把大資料夾當成可刪                                                          | 誤刪個人文件或本機 AI 模型權重                                                        | 只有 `whole` 等級進候選，其餘一律人工判斷                                                                                               |
-| 將安全項目拆成幾十個問題輪流問                                              | 使用者體驗極度破碎                                                                    | **1 question for ok to delete**：安全項目整合成一題批次確認                                                                             |
-| 將需確認的項目打包一次刪                                                    | 使用者在不知情下遺失 VM 沙盒或重新下載大模型                                          | **each question for something need to confirm**：條件式項目個別獨立出題確認                                                             |
+| 每個資料夾各問一題                                                          | 使用者體驗極度破碎                                                                    | 同類別合成一題, 資料夾當選項 |
+| 把整個類別或父目錄當成單一選項                                              | 使用者無法只保留其中一個資料夾, 誤刪 VM 沙盒或大模型                                  | 每個資料夾獨立成選項, 父目錄展開成子資料夾 |
 | 對合併列的錨點目錄下 `rm -rf`                                               | 刪掉整個 Python 或 Containers 目錄                                                    | 合併列先 `--members` 展開，逐個刪                                                                                                       |
 | 對 `~/.venv`、`~/.local/share/uv` 或含 `keep` 子項的 `~/.cache` 下 `rm -rf` | 誤刪共用 Python 環境、uv Python 直譯器或本地 AI 模型權重                              | `~/.venv` 與 `~/.local/share/uv` 列為 `keep` 嚴禁刪除（uv 快取只清 `~/.cache/uv`）；`~/.cache` 須展開子目錄逐一清理，避開 `huggingface` |
 | 直接 `rm -rf` 大型 `.git` 目錄                                              | 破壞 repo 版本控制與遠端追蹤                                                          | 改用 `git reflog expire` + `git gc --prune=now`（或 shallow fetch）瘦身                                                                 |

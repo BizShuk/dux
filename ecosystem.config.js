@@ -5,12 +5,12 @@
 
 module.exports = {
     apps: [
-        // Daily 06:00 disk usage scan.
+        // Daily 06:00 disk usage scan (50MB min size).
         {
             name: "Disk Analysis - Daily",
             namespace: "Local",
             script: "dux",
-            args: ["scan"],
+            args: ["scan", "--min-size", "50MB"],
             cron: "0 6 * * *"
         }
     ]

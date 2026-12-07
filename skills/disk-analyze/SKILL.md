@@ -80,6 +80,7 @@ dux analyze --top 20
 | 應用沙盒與模型 | `claudevm.bundle`, `Application Support/*/venv-*`, `~/.cache/openwhispr` | 下次開啟需重下或重置 |
 | 專案產物 | 各閒置專案的 `node_modules`, 專案 `.venv`, 專案 `tmp/` | `pnpm install` / `uv sync` 還原 |
 | 日誌與系統下載 | `~/Library/Logs`, `com.apple.wallpaper/aerials`, `/Library/Updates/<id>` | 無功能影響; `/Library` 需 sudo |
+| 使用者暫存 | `$TMPDIR` (`/var/folders/<xx>/<id>/T`) 底下的子項目 | 執行中的程式可能正在使用: 先用 `lsof +D <path>` 確認無人開啟, 只建議 mtime 超過 3 天的項目; 不刪 `T` 本身, 不碰 `/var/folders/zz` (系統帳號) |
 | 大型 `.git` 瘦身 | `<repo>/.git` | 動作是 `git reflog expire --expire=now --all && git gc --prune=now`, `嚴禁 rm -rf .git` |
 | 閒置 Application | `Docker.app`, iWork | 需要時重新安裝 |
 

@@ -59,6 +59,20 @@ func TestClassifyPrecedence(t *testing.T) {
 	// macOS codesign staging clones under /var/folders are whole-deletable.
 	v, _ = rs.Classify("/var/folders/c9/bc7cqdld2ps6g6225dl6f8_w0000gn/X/com.google.Chrome.code_sign_clone")
 	assert.Equal(t, VerdictWhole, v)
+
+	// Items inside the user's $TMPDIR are deletable; T itself, its C/0 siblings and
+	// the system accounts' folders under zz are not.
+	for p, want := range map[string]Verdict{
+		"/var/folders/c9/abc_w0000gn/T/node-compile-cache":         VerdictWhole,
+		"/private/var/folders/c9/abc_w0000gn/T/node-compile-cache": VerdictWhole,
+		"/var/folders/z1/abc_w0000gn/T/node-compile-cache":         VerdictWhole,
+		"/var/folders/c9/abc_w0000gn/T":                            VerdictReview,
+		"/var/folders/c9/abc_w0000gn/C/com.apple.foo":              VerdictReview,
+		"/var/folders/zz/zyxvpxvq6csfxvn_n0000000000000/T/foo":     VerdictReview,
+	} {
+		v, _ = rs.Classify(p)
+		assert.Equal(t, want, v, "path %s", p)
+	}
 }
 
 func TestRollupDoesNotEmitWholeParentContainingKeepChild(t *testing.T) {

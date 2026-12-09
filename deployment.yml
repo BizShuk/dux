@@ -1,0 +1,8 @@
+# deployment.yml — dux 的部署宣告
+#
+# 格式: platform/inf 的 skills/inf-spec/references/deployment.md.
+# 本機 pm2 常駐 (ecosystem.config.js), 不經 liva; 啟動與排程在 ecosystem.config.js。
+services:
+  - name: dux
+    env: local
+    kind: process

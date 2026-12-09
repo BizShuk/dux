@@ -11,6 +11,7 @@
     "lint": "gofmt -l . && go vet ./...",
     "clean": "rm -rf bin",
     "destroy": "pm2 delete \"Disk Analysis - Daily\"",
-    "run:setup": "./scripts/run.sh"
+    "run:setup": "./scripts/run.sh",
+    "deploy:local": "inf deploy run local"
   }
 }

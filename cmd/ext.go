@@ -105,6 +105,94 @@ func RunGroupByExt(ctx context.Context, paths []string) error {
 	return nil
 }
 
+// ListOptions configures RunListFiles.
+type ListOptions struct {
+	FileType string
+	SortBy   string
+	Top      int
+}
+
+type fileEntry struct {
+	Path string
+	Size int64
+}
+
+// RunListFiles walks the given paths (defaulting to ".") and prints regular files,
+// optionally filtered by file extension and sorted by size.
+func RunListFiles(ctx context.Context, paths []string, opts ListOptions) error {
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if len(paths) == 0 {
+		paths = []string{"."}
+	}
+
+	targetExt := normalizeExt(opts.FileType)
+	var files []fileEntry
+
+	for _, root := range paths {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "dux: %s: %v\n", path, err)
+				return nil
+			}
+			if d.IsDir() || !d.Type().IsRegular() {
+				return nil
+			}
+			if targetExt != "" && fileExt(d.Name()) != targetExt {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "dux: %s: %v\n", path, err)
+				return nil
+			}
+			files = append(files, fileEntry{Path: path, Size: info.Size()})
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+
+	switch strings.ToLower(strings.TrimSpace(opts.SortBy)) {
+	case "size":
+		sort.Slice(files, func(i, j int) bool {
+			if files[i].Size != files[j].Size {
+				return files[i].Size > files[j].Size
+			}
+			return files[i].Path < files[j].Path
+		})
+	case "alphanum", "name", "":
+		sort.Slice(files, func(i, j int) bool {
+			return files[i].Path < files[j].Path
+		})
+	}
+
+	if opts.Top > 0 && len(files) > opts.Top {
+		files = files[:opts.Top]
+	}
+
+	for _, f := range files {
+		fmt.Printf("%s\t%s\n", humanSize(uint64(f.Size)), f.Path)
+	}
+	return nil
+}
+
+func normalizeExt(ext string) string {
+	ext = strings.ToLower(strings.TrimSpace(ext))
+	if ext == "" {
+		return ""
+	}
+	if !strings.HasPrefix(ext, ".") {
+		ext = "." + ext
+	}
+	return ext
+}
+
 // fileExt returns the lowercase extension (including leading dot) or "(no ext)".
 func fileExt(name string) string {
 	dot := strings.LastIndexByte(name, '.')

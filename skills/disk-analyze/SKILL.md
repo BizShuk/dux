@@ -55,7 +55,7 @@ dux analyze --top 20
 - `保護項目 (Protected)` — 系統核心、共用 `~/.venv` 與本機開發關鍵模型 (如 Hugging Face / MLX 模型權重)，嚴禁列入刪除。
 
 > [!NOTE]
-> **歷史紀錄與子目錄檢查**：若本地存在 `references/cleanup-history.md`，分析前先讀取以確認使用者過往保留偏好與突增來源，並可用最近兩份 `~/.config/dux/data/*.csv` 比對異常增長路徑。對於含大量子項的 `whole` 目錄（如 `~/.cache`、`~/Library/Caches`），務必先以 `du -sh <dir>/*` 展開確認，避免誤刪受保護或慣常保留的子目錄。
+> **歷史紀錄與子目錄檢查**：若本地存在 `references/cleanup-history.md`，分析前先讀取以確認使用者過往保留偏好與突增來源，並可用最近兩份 `~/.config/dux/data/*.csv` 比對異常增長路徑。對於含大量子項的 `whole` 目錄（如 `~/.cache`、`~/Library/Caches`），務必先以 `dux du -d 1 <dir>` 展開確認，避免誤刪受保護或慣常保留的子目錄。
 
 ---
 
@@ -122,13 +122,17 @@ dux analyze --top 20
 
 1. 根據精靈確認結果執行指定刪除或瘦身指令。
 2. 檢查磁碟剩餘空間前後對照：
+
     ```bash
     df -h /System/Volumes/Data
     ```
+
 3. 若有需要 `sudo` 權限之項目（如 `/Library/Updates/*` 舊版安裝包 899 MiB），提供單行指令供使用者於終端機貼上執行：
+
     ```bash
     sudo rm -rf /Library/Updates/<id>
     ```
+
 4. 若本地存在 `references/cleanup-history.md`，補記本次清理前後容量、清理項目與使用者保留項目，供下次執行參考。
 
 ## Quick Reference
@@ -136,6 +140,9 @@ dux analyze --top 20
 | 需求                    | 指令                                      |
 | ----------------------- | ----------------------------------------- |
 | 完整重掃 + 分析         | `dux scan --min-size 50MB && dux analyze` |
+| 搜尋/列出特定副檔名     | `dux -l -f <ext> -s size --top 20 <path>` |
+| 依副檔名統計容量        | `dux -g <path>`                           |
+| 展開單層子目錄容量      | `dux du -d 1 <dir>`                       |
 | 只看前 10 名            | `dux analyze --top 10`                    |
 | 不看人工判斷段          | `dux analyze --review 0`                  |
 | 分析舊 snapshot         | `dux analyze --date 2026-09-13`           |

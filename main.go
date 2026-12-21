@@ -13,18 +13,32 @@ import (
 
 // RootCmd is the executable's cobra composition root. Reusable commands live
 // in cmd/, while the host application decides which commands to expose.
+var rootGroupByExt bool
+
 var RootCmd = &cobra.Command{
-	Use:   "dux",
+	Use:   "dux [path...]",
 	Short: "High-performance disk usage analyzer with TUI + observability",
 	Long: `dux — single-shot disk analysis with concurrent scanning and CSV export.
+
+When given a path without a subcommand, summarizes disk usage like 'du -sh'.
+Pass -g/--group-by-ext to group regular files by extension and rank by size.
 
 Use 'scan' for a full scan, 'analyze' to rank what can be deleted,
 'show' to view a past scan, 'diff' to compare
 two dates, 'monitor' (alias 'm') to launch the interactive tree browser, and 'config' to
 inspect or update application configuration.`,
+	Args: cobra.ArbitraryArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if rootGroupByExt {
+			return appcmd.RunGroupByExt(cmd.Context(), args)
+		}
+		return appcmd.RunSummarize(cmd.Context(), args)
+	},
 }
 
 func init() {
+	RootCmd.Flags().BoolVarP(&rootGroupByExt, "group-by-ext", "g", false,
+		"group regular files by extension and sort by total size")
 	RootCmd.AddCommand(
 		appcmd.AnalyzeCmd,
 		cmddelete.Cmd,

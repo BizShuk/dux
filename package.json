@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "go run .",
     "test": "go test ./...",
-    "build": "go build -o bin/dux .",
+    "build": "go build .",
     "install": "go install .",
     "lint": "gofmt -l . && go vet ./...",
     "clean": "rm -rf bin",

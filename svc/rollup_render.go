@@ -78,6 +78,9 @@ func PrintRules(w io.Writer, rs *RuleSet) {
 		if r.Collapse {
 			glob += "  (collapse)"
 		}
+		if r.Priority > 0 {
+			glob += fmt.Sprintf("  (p%d)", r.Priority)
+		}
 		fmt.Fprintf(w, "%-8s  %-55s  %s\n", r.Verdict, glob, r.Why)
 	}
 }

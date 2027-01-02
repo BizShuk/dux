@@ -36,6 +36,11 @@ var DefaultTargets = []TargetItem{
 		Description: "macOS Unified Logging (系統日誌 / Unified Logging)",
 		Cmd:         []string{"sudo", "log", "erase", "--all"},
 	},
+	{
+		Path:        "~/Library/Group Containers/HUAQ24HBR6.dev.orbstack/data",
+		Description: "OrbStack Linux 與 Docker 資料 (重置 / reset)",
+		Cmd:         []string{"orbctl", "reset", "-y"},
+	},
 }
 
 // FormatFullCmd returns the complete rm command line string.

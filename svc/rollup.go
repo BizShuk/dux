@@ -40,7 +40,10 @@ type Rule struct {
 	// their common ancestor. Use it for patterns that repeat dozens of times in
 	// one tree (per-version __pycache__, per-simulator caches) and would
 	// otherwise crowd out everything else in the top-N.
-	Collapse bool    `json:"collapse"`
+	Collapse bool `json:"collapse"`
+	// Priority lifts a whole-deletable match above size ranking. Priority > 0
+	// is always listed; --top only trims priority 0 rows.
+	Priority int     `json:"priority"`
 	Verdict  Verdict `json:"-"`
 }
 
@@ -117,6 +120,7 @@ type Candidate struct {
 	Glob         string
 	Count        int      // 1 for a plain row; >1 for a collapsed group
 	Members      []string // the grouped paths, set only when Count > 1
+	Priority     int      // copied from the matching rule; higher sorts first
 }
 
 // Collapsed reports whether the row stands for several paths under Path rather
@@ -208,6 +212,7 @@ func Rollup(entries []ReportEntry, rs *RuleSet, opts RollupOptions) RollupResult
 			LastAccessed: c.entry.LastAccessed,
 			Glob:         c.rule.Glob,
 			Count:        1,
+			Priority:     c.rule.Priority,
 		})
 	}
 
@@ -217,10 +222,7 @@ func Rollup(entries []ReportEntry, rs *RuleSet, opts RollupOptions) RollupResult
 	sortCandidates(candidates)
 
 	result := RollupResult{Scanned: len(rows)}
-	result.Candidates = candidates
-	if opts.Top > 0 && len(result.Candidates) > opts.Top {
-		result.Candidates = result.Candidates[:opts.Top]
-	}
+	result.Candidates = limitByPriority(candidates, opts.Top)
 	for _, c := range result.Candidates {
 		result.Total += c.Size
 	}
@@ -311,10 +313,11 @@ func collapseGroups(candidates []Candidate, rs *RuleSet) []Candidate {
 			continue
 		}
 		merged := Candidate{
-			Path:  anchor,
-			Why:   members[0].Why,
-			Glob:  glob,
-			Count: len(members),
+			Path:     anchor,
+			Why:      members[0].Why,
+			Glob:     glob,
+			Count:    len(members),
+			Priority: members[0].Priority,
 		}
 		for _, m := range members {
 			merged.Size += m.Size
@@ -329,7 +332,34 @@ func collapseGroups(candidates []Candidate, rs *RuleSet) []Candidate {
 }
 
 func sortCandidates(c []Candidate) {
-	sort.SliceStable(c, func(i, j int) bool { return c[i].Size > c[j].Size })
+	sort.SliceStable(c, func(i, j int) bool {
+		if c[i].Priority != c[j].Priority {
+			return c[i].Priority > c[j].Priority
+		}
+		return c[i].Size > c[j].Size
+	})
+}
+
+// limitByPriority keeps every priority > 0 row, then the largest remaining
+// rows up to top. top <= 0 keeps the full list. High-priority project
+// dependencies stay on the deletion list even when they are smaller than
+// the caches that fill --top.
+func limitByPriority(c []Candidate, top int) []Candidate {
+	if top <= 0 {
+		return c
+	}
+	var hi, rest []Candidate
+	for _, x := range c {
+		if x.Priority > 0 {
+			hi = append(hi, x)
+		} else {
+			rest = append(rest, x)
+		}
+	}
+	if len(rest) > top {
+		rest = rest[:top]
+	}
+	return append(hi, rest...)
 }
 
 func commonAncestor(items []Candidate) string {

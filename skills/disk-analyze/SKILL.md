@@ -78,7 +78,8 @@ dux analyze --top 20
 | Xcode / iOS | `iOS DeviceSupport/<版本>`, Simulator Runtime, dyld cache, `Archives` | 模擬器需從 Xcode Settings -> Platforms 重下 |
 | 瀏覽器 | Chrome `Cache`, `OptGuideOnDeviceModel`, `*.code_sign_clone` | 模型在背景重新下載 |
 | 應用沙盒與模型 | `claudevm.bundle`, `Application Support/*/venv-*`, `~/.cache/openwhispr` | 下次開啟需重下或重置 |
-| 專案產物 | 各閒置專案的 `node_modules`, 專案 `.venv`, 專案 `tmp/` | `pnpm install` / `uv sync` 還原 |
+| OrbStack | `Group Containers/*.dev.orbstack/data` | `orbctl reset -y` 重置 Linux 與 Docker; 禁止 `rm` `data.img.raw` |
+| 專案產物 | `~/projects/**/node_modules`, `~/projects/**/.venv` 為高優, 其餘專案 `tmp/` | 高優列在快取之前且不會被 `--top` 截掉; `pnpm install` / `uv sync` 還原 |
 | 日誌與系統下載 | `~/Library/Logs`, `com.apple.wallpaper/aerials`, `/Library/Updates/<id>` | 無功能影響; `/Library` 需 sudo |
 | 使用者暫存 | `$TMPDIR` (`/var/folders/<xx>/<id>/T`) 底下的子項目 | 執行中的程式可能正在使用: 先用 `lsof +D <path>` 確認無人開啟, 只建議 mtime 超過 3 天的項目; 不刪 `T` 本身, 不碰 `/var/folders/zz` (系統帳號) |
 | 大型 `.git` 瘦身 | `<repo>/.git` | 動作是 `git reflog expire --expire=now --all && git gc --prune=now`, `嚴禁 rm -rf .git` |
@@ -180,6 +181,7 @@ dux analyze --top 20
 | 對合併列的錨點目錄下 `rm -rf`                                               | 刪掉整個 Python 或 Containers 目錄                                                    | 合併列先 `--members` 展開，逐個刪                                                                                                       |
 | 對 `~/.venv`、`~/.local/share/uv` 或含 `keep` 子項的 `~/.cache` 下 `rm -rf` | 誤刪共用 Python 環境、uv Python 直譯器或本地 AI 模型權重                              | `~/.venv` 與 `~/.local/share/uv` 列為 `keep` 嚴禁刪除（uv 快取只清 `~/.cache/uv`）；`~/.cache` 須展開子目錄逐一清理，避開 `huggingface` |
 | 直接 `rm -rf` 大型 `.git` 目錄                                              | 破壞 repo 版本控制與遠端追蹤                                                          | 改用 `git reflog expire` + `git gc --prune=now`（或 shallow fetch）瘦身                                                                 |
+| 直接 `rm` OrbStack 的 `data.img.raw`                                        | sparse 檔看起來很大, 刪了 OrbStack 設定與索引會壞                                    | `dux delete` 或 `orbctl reset -y`, 只清 Linux 與 Docker 資料                                                                            |
 | 把 review 段的數字加進可回收總量                                            | 高估數倍                                                                              | 總計`只加候選清單`，review 段不計入                                                                                                     |
 | 用舊的 CSV 下結論                                                           | 已經刪過的東西又出現一次                                                              | 先確認輸出第一行的 CSV 日期，必要時重掃                                                                                                 |
 

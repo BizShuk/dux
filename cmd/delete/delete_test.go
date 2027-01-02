@@ -40,6 +40,14 @@ func TestDefaultTargetsIncludeUnifiedLogging(t *testing.T) {
 	})
 }
 
+func TestDefaultTargetsIncludeOrbStackReset(t *testing.T) {
+	assert.Contains(t, DefaultTargets, TargetItem{
+		Path:        "~/Library/Group Containers/HUAQ24HBR6.dev.orbstack/data",
+		Description: "OrbStack Linux 與 Docker 資料 (重置 / reset)",
+		Cmd:         []string{"orbctl", "reset", "-y"},
+	})
+}
+
 func TestFormatFullCmd(t *testing.T) {
 	assert.Equal(t, `rm -rf "/tmp/foo"`, FormatFullCmd("/tmp/foo"))
 	assert.Equal(t, `rm -rf "/tmp/foo"`, TargetItem{Path: "/tmp/foo"}.FullCmd("/tmp/foo"))

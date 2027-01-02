@@ -1,5 +1,5 @@
 {
-  "_comment": "Deletability rules for `dux analyze`. Precedence: keep > whole > review; first match wins within a tier. Globs are doublestar patterns matched against the absolute path: `**` crosses directories, `*` stays within one segment, `{a,b}` alternates. Unmatched paths default to review. `collapse` groups sibling matches of the same rule into one row at their common ancestor.",
+  "_comment": "Deletability rules for `dux analyze`. Precedence: keep > whole > review; first match wins within a tier. Globs are doublestar patterns matched against the absolute path: `**` crosses directories, `*` stays within one segment, `{a,b}` alternates. Unmatched paths default to review. `collapse` groups sibling matches of the same rule into one row at their common ancestor. `priority` > 0 sorts those whole matches first and keeps them when --top trims the rest.",
   "keep": [
     {
       "glob": "/System{,/**}",
@@ -139,6 +139,16 @@
       "why": "simulator runtime cache"
     },
     {
+      "glob": "**/projects/**/node_modules",
+      "why": "專案依賴, 高優刪除, pnpm install 即回來",
+      "priority": 1
+    },
+    {
+      "glob": "**/projects/**/.venv",
+      "why": "專案 venv, 高優刪除, uv sync 可重建",
+      "priority": 1
+    },
+    {
       "glob": "**/node_modules",
       "why": "npm/pnpm 依賴, install 即回來"
     },
@@ -265,6 +275,10 @@
     {
       "glob": "**/Library/Containers/com.docker.docker*",
       "why": "改用 docker system prune -a"
+    },
+    {
+      "glob": "**/Library/Group Containers/*.dev.orbstack/data{,/**}",
+      "why": "OrbStack Linux 與 Docker 資料, 禁止 rm data.img.raw, 改用 orbctl reset -y"
     },
     {
       "glob": "**/Library/Group Containers",

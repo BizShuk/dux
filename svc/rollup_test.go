@@ -56,6 +56,16 @@ func TestClassifyPrecedence(t *testing.T) {
 	v, _ = rs.Classify("/Users/shuk/projects/app/.venv")
 	assert.Equal(t, VerdictWhole, v)
 
+	// OrbStack's sparse disk image must not be rm'd; reset is the supported action.
+	v, rule := rs.Classify("/Users/shuk/Library/Group Containers/HUAQ24HBR6.dev.orbstack/data")
+	assert.Equal(t, VerdictReview, v)
+	assert.Contains(t, rule.Why, "orbctl reset -y")
+	v, rule = rs.Classify("/Users/shuk/Library/Group Containers/HUAQ24HBR6.dev.orbstack/data/data.img.raw")
+	assert.Equal(t, VerdictReview, v)
+	assert.Contains(t, rule.Why, "orbctl reset -y")
+	_, parent := rs.Classify("/Users/shuk/Library/Group Containers")
+	assert.Contains(t, parent.Why, "app 共用資料")
+
 	// macOS codesign staging clones under /var/folders are whole-deletable.
 	v, _ = rs.Classify("/var/folders/c9/bc7cqdld2ps6g6225dl6f8_w0000gn/X/com.google.Chrome.code_sign_clone")
 	assert.Equal(t, VerdictWhole, v)
@@ -150,6 +160,32 @@ func TestRollupReviewTopZeroHidesSection(t *testing.T) {
 
 	assert.Empty(t, Rollup(rows, testRules(t), RollupOptions{ReviewTop: 0}).Review)
 	assert.Len(t, Rollup(rows, testRules(t), RollupOptions{ReviewTop: -1}).Review, 1)
+}
+
+func TestRollupProjectsDepsStayAheadOfLargerCaches(t *testing.T) {
+	rows := []ReportEntry{
+		entry("/Users/x/Library/Caches/go-build", 5<<30),
+		entry("/Users/x/.hermes/node_modules", 2<<30),
+		entry("/Users/x/projects/a/node_modules", 100<<20),
+		entry("/Users/x/projects/b/web/.venv", 80<<20),
+		entry("/Users/x/.venv", 9<<30),
+	}
+	res := Rollup(rows, testRules(t), RollupOptions{Top: 1, ReviewTop: 0})
+
+	assert.Equal(t, []string{
+		"/Users/x/projects/a/node_modules",
+		"/Users/x/projects/b/web/.venv",
+		"/Users/x/Library/Caches/go-build",
+	}, paths(res.Candidates))
+
+	_, projectNM := testRules(t).Classify("/Users/x/projects/a/node_modules")
+	assert.Contains(t, projectNM.Why, "高優")
+	_, projectVenv := testRules(t).Classify("/Users/x/projects/b/web/.venv")
+	assert.Contains(t, projectVenv.Why, "高優")
+	_, otherNM := testRules(t).Classify("/Users/x/.hermes/node_modules")
+	assert.NotContains(t, otherNM.Why, "高優")
+	v, _ := testRules(t).Classify("/Users/x/.venv")
+	assert.Equal(t, VerdictKeep, v)
 }
 
 func TestRollupMinSizeFiltersEntries(t *testing.T) {
